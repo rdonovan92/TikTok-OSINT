@@ -38,7 +38,7 @@ class Scrapper:
 			self.username = username
 		else:
 			self.username = f'@{username}'
-		
+
 		self.create_dir()
 		# Scrapes the profile and creates the data and posts objects
 		self.data = self.scrape_profile()
@@ -49,31 +49,53 @@ class Scrapper:
 
 	def scrape_profile(self):
 		"""
-		Scrapes the user profile and creates the data object
-		which contains the user information
-		:params: none
-		:return:none
+		Scrape a TikTok profile using the current page structure.
 		"""
-		r = requests.get(
-			f'http://tiktok.com/{self.username}',
-			headers={'User-Agent': random.choice(user_agents)}
+
+		session = requests.Session()
+
+		headers = {
+			"User-Agent": random.choice(user_agents),
+			"Accept-Language": "en-US,en;q=0.9",
+			"Referer": "https://www.tiktok.com/",
+			"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+		}
+
+		r = session.get(
+			f"https://www.tiktok.com/{self.username}",
+			headers=headers,
+			timeout=30
 		)
 
+		r.raise_for_status()
+
 		soup = BeautifulSoup(r.text, "html.parser")
-		data = soup.find_all("script", attrs={"type": "application/json", "crossorigin": "anonymous"})
-		content = json.loads(data[0].contents[0])
+
+		script = soup.find("script", id="__UNIVERSAL_DATA_FOR_REHYDRATION__")
+
+		if script is None:
+			raise Exception(
+				"TikTok page structure changed or a bot-protection page was returned."
+			)
+
+		content = json.loads(script.string)
+
+		user_info = content["__DEFAULT_SCOPE__"]["webapp.user-detail"]["userInfo"]
+
+		user = user_info["user"]
+		stats = user_info["stats"]
 
 		return {
-			"UserID": content["props"]["pageProps"]["userInfo"]["user"]["id"],
-			"username": content["props"]["pageProps"]["userInfo"]["user"]["uniqueId"],
-			"nickName": content["props"]["pageProps"]["userInfo"]["user"]["nickname"],
-			"bio": content["props"]["pageProps"]["userInfo"]["user"]["signature"],
-			"profileImage": content["props"]["pageProps"]["userInfo"]["user"]["avatarLarger"],
-			"following": content["props"]["pageProps"]["userInfo"]["stats"]["followingCount"],
-			"followers": content["props"]["pageProps"]["userInfo"]["stats"]["followerCount"],
-			"likes": content["props"]["pageProps"]["userInfo"]["stats"]["heart"],
-			"videos": content["props"]["pageProps"]["userInfo"]["stats"]["videoCount"],
-			"verified": content["props"]["pageProps"]["userInfo"]["user"]["verified"]
+			"UserID": user["id"],
+			"username": user["uniqueId"],
+			"nickName": user["nickname"],
+			"bio": user["signature"],
+			"profileImage": user["avatarLarger"],
+			"following": stats["followingCount"],
+			"followers": stats["followerCount"],
+			"likes": stats["heartCount"],
+			"videos": stats["videoCount"],
+			"verified": user["verified"]
 		}
 
 	def download_profile_picture(self):
